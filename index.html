@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Strategic AI Task Assessor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>tailwind.config = { darkMode: 'class' }</script>
+    <style>
+        .fade-in { animation: fadeIn 0.3s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="dark">
+    <div id="app"></div>
+    <script>
+        const questions = [
+            {
+                id: 'joy',
+                question: 'How do you feel when you do this task?',
+                dimension: 'Your emotional response',
+                options: [
+                    { value: 4, label: 'Energized or engaged - I lose track of time' },
+                    { value: 3, label: 'Mildly positive - I enjoy it but don\'t love it' },
+                    { value: 2, label: 'Neutral - It\'s fine, neither great nor terrible' },
+                    { value: 1, label: 'Drained or bored - I put it off or rush through it' }
+                ],
+                help: ['Energized: Work that puts you in flow state', 'Mildly positive: Pleasant but not captivating', 'Neutral: Neither enjoy nor dread', 'Drained: Tasks you procrastinate on']
+            },
+            {
+                id: 'accuracy',
+                question: 'If there\'s an error in this task, what happens?',
+                dimension: 'Impact & stakes',
+                options: [
+                    { value: 3, label: 'Major problems - Could damage relationships or reputation' },
+                    { value: 2, label: 'Needs fixing - Manageable but should be rare' },
+                    { value: 1, label: 'Minor issues - Easy to spot and correct' }
+                ],
+                help: ['Major: Client presentations, legal documents, financial decisions', 'Needs fixing: Internal reports, team updates, documentation', 'Minor: Meeting notes, routine emails, task lists']
+            },
+            {
+                id: 'uniqueness',
+                question: 'How replaceable are you for this specific task?',
+                dimension: 'Your unique value',
+                options: [
+                    { value: 3, label: 'Hard to replace - My experience or style really matters' },
+                    { value: 2, label: 'Somewhat replaceable - Others could do it differently' },
+                    { value: 1, label: 'Easily replaceable - This follows a fixed pattern' }
+                ],
+                help: ['Hard to replace: Strategic decisions, creative work in your voice, mentoring', 'Somewhat: Analysis needing context, communications in your tone', 'Easily replaceable: Data entry, scheduling, standard formatting']
+            },
+            {
+                id: 'cognitive',
+                question: 'Does this make you better at what you do, or sharpen your thinking?',
+                dimension: 'Skill development',
+                options: [
+                    { value: 3, label: 'Yes - This develops skills I want to keep sharp' },
+                    { value: 2, label: 'Somewhat - It\'s decent practice but not essential' },
+                    { value: 1, label: 'No - This is more about getting it done' }
+                ],
+                help: ['Builds skills: Deep analysis, creative problem-solving, strategic planning', 'Decent practice: Routine thoughtful work, applying familiar frameworks', 'Just execution: Copying information, following checklists, admin tasks']
+            },
+            {
+                id: 'complexity',
+                question: 'How much judgment or decision-making does this require?',
+                dimension: 'Decision complexity',
+                options: [
+                    { value: 3, label: 'Multiple judgment calls with unclear right answers' },
+                    { value: 2, label: 'Some decisions but mostly following frameworks' },
+                    { value: 1, label: 'Clear steps with minimal ambiguity' }
+                ],
+                help: ['High complexity: Strategic choices, navigating trade-offs, creating solutions', 'Medium: Adapting templates, choosing between options, contextual adjustments', 'Low: Following procedures, applying fixed rules, executing instructions']
+            }
+        ];
+
+        class App {
+            constructor() {
+                this.state = {
+                    stage: 'intro',
+                    prompt: '',
+                    currentQ: 0,
+                    answers: {},
+                    result: null,
+                    showHelp: null,
+                    showScoring: false,
+                    showEdit: false,
+                    darkMode: true
+                };
+                this.render();
+            }
+
+            setState(newState) {
+                this.state = { ...this.state, ...newState };
+                this.render();
+            }
+
+            categorize() {
+                const a = this.state.answers;
+                const joyScore = ((a.joy - 1) / 3) * 3;
+                const baseScore = (joyScore * 0.35) + (a.cognitive * 0.25) + (a.complexity * 0.20) + (a.uniqueness * 0.20);
+                let finalScore = baseScore;
+                if (a.accuracy === 3) finalScore += 0.25;
+                else if (a.accuracy === 2) finalScore += 0.15;
+                finalScore = Math.min(3.25, finalScore);
+                const percentage = Math.round(((finalScore - 1) / 2.25) * 100);
+
+                let category, zone, title, description, recommendation;
+                if (percentage >= 75) {
+                    category = 'protect'; zone = 'Protect Zone'; title = 'Keep This Human';
+                    description = 'Based on your answers, this task brings you energy, uses your unique judgment, and builds valuable skills. The process itself is valuable - not just the output. Handing this to AI would rob you of meaningful engagement and could weaken the very skills that make you valuable.';
+                    recommendation = 'Do this work yourself. The thinking IS the point.';
+                } else if (percentage >= 50) {
+                    category = 'collaborate'; zone = 'Collaborate Zone'; title = 'AI Assists, You Own It';
+                    description = 'This task has elements you find engaging and requires careful attention to quality. AI can help with the grunt work and give you a strong starting point, but you should stay deeply involved in shaping and refining the output.';
+                    recommendation = 'Let AI handle the first 92%, but spend your energy on the crucial last 8% - the judgment, nuance, and polish that makes it truly good. Review carefully and make it yours.';
+                } else if (percentage >= 25) {
+                    category = 'delegate'; zone = 'Delegate Zone'; title = 'AI Executes, You Spot-Check';
+                    description = 'This seems like routine work that doesn\'t energize you or build important skills. AI can handle the execution while you maintain oversight to catch any important issues.';
+                    recommendation = 'Let AI do the heavy lifting. Spend just enough time to spot-check for major problems, but don\'t get pulled into perfecting every detail.';
+                } else {
+                    category = 'automate'; zone = 'Automate Zone'; title = 'Fully Hand It Off';
+                    description = 'This is exactly the kind of task AI was built for - repetitive, doesn\'t require your unique judgment, and doesn\'t help you build valuable skills. There\'s no reason for you to spend mental energy here.';
+                    recommendation = 'Give this to AI and don\'t look back. Your brain is too valuable to waste on this.';
+                }
+
+                return { category, zone, title, description, recommendation, percentage, joyScore, baseScore, finalScore, ...a };
+            }
+
+            getColor(pct) {
+                const l = 85 - (pct * 0.45);
+                return `hsl(220, 80%, ${l}%)`;
+            }
+
+            render() {
+                const s = this.state;
+                const dark = s.darkMode;
+                document.documentElement.className = dark ? 'dark' : '';
+
+                let html = '';
+                
+                if (s.stage === 'intro') {
+                    html = `
+                        <div class="min-h-screen bg-gray-900 p-4 sm:p-6">
+                            <div class="max-w-3xl mx-auto">
+                                <div class="flex justify-end mb-4">
+                                    <button onclick="app.setState({darkMode: !app.state.darkMode})" class="p-2 rounded-lg bg-gray-800 text-gray-100 hover:bg-gray-700">
+                                        ${dark ? '☀️' : '🌙'}
+                                    </button>
+                                </div>
+                                <div class="bg-gray-800 rounded-xl shadow-lg p-6 sm:p-8">
+                                    <div class="flex items-center gap-3 mb-6">
+                                        <svg class="w-8 h-8 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg>
+                                        <h1 class="text-2xl sm:text-3xl font-bold text-gray-100">Strategic AI Task Assessor</h1>
+                                    </div>
+                                    <div class="bg-indigo-900/30 border border-indigo-800 rounded-lg p-6 mb-8">
+                                        <h2 class="text-lg font-semibold text-indigo-300 mb-3">What This Tool Does</h2>
+                                        <p class="text-indigo-200 mb-4">Before you hand a task over to AI, determine whether you need to. Not everything that CAN be automated SHOULD be automated.</p>
+                                        <p class="text-indigo-200 mb-4">The idea is simple: help you identify which creative and meaningful tasks to protect from AI outsourcing—the ones you care about, that you enjoy, that maintain and enhance your critical thinking—and which to delegate or automate without losing what makes your work and ideas valuable.</p>
+                                        <p class="text-indigo-200">Answer a few quick questions about your task to see where it falls on the spectrum from "Keep Human" to "Fully Automate."</p>
+                                    </div>
+                                    <label class="block text-sm font-medium text-gray-300 mb-2">What task or prompt are you considering giving to AI?</label>
+                                    <textarea id="promptInput" placeholder="e.g., Write a strategy document for Q1 planning..." class="w-full h-32 px-4 py-3 bg-gray-700 border-gray-600 text-gray-100 border rounded-lg resize-none mb-6"></textarea>
+                                    <button onclick="app.startAssessment()" class="w-full bg-indigo-600 text-white py-3 rounded-lg font-medium hover:bg-indigo-700">Start Assessment →</button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                } else if (s.stage === 'questions') {
+                    const q = questions[s.currentQ];
+                    const progress = ((s.currentQ + 1) / questions.length) * 100;
+                    html = `
+                        <div class="min-h-screen bg-gray-900 p-4 sm:p-6">
+                            <div class="max-w-2xl mx-auto">
+                                <div class="flex justify-end mb-4">
+                                    <button onclick="app.setState({darkMode: !app.state.darkMode})" class="p-2 rounded-lg bg-gray-800 text-gray-100 hover:bg-gray-700">${dark ? '☀️' : '🌙'}</button>
+                                </div>
+                                <div class="bg-gray-800 rounded-lg shadow-md p-3 sm:p-4 mb-4">
+                                    <p class="text-xs sm:text-sm text-gray-400 mb-1">Assessing:</p>
+                                    <p class="text-sm text-gray-100">${s.prompt}</p>
+                                </div>
+                                <div class="bg-gray-800 rounded-xl shadow-lg p-6 sm:p-8">
+                                    <div class="mb-6">
+                                        <div class="flex items-center justify-between mb-2">
+                                            <span class="text-sm text-gray-400">Question ${s.currentQ + 1} of ${questions.length}</span>
+                                            <span class="text-xs sm:text-sm text-indigo-600 font-medium">${q.dimension}</span>
+                                        </div>
+                                        <div class="w-full bg-gray-700 rounded-full h-3 overflow-hidden">
+                                            <div class="h-3 rounded-full transition-all duration-500" style="width: ${progress}%; background-color: ${this.getColor(progress)}"></div>
+                                        </div>
+                                        <div class="flex justify-between text-xs text-gray-400 mt-1">
+                                            <span>Start</span>
+                                            <span>${Math.round(progress)}% complete</span>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-start gap-3 mb-6">
+                                        <h2 class="text-xl sm:text-2xl font-bold text-gray-100 flex-1">${q.question}</h2>
+                                        <button onclick="app.setState({showHelp: app.state.showHelp === ${s.currentQ} ? null : ${s.currentQ}})" class="p-2 text-indigo-600 hover:bg-gray-700 rounded-full">❓</button>
+                                    </div>
+                                    ${s.showHelp === s.currentQ ? `<div class="bg-indigo-900/30 border-indigo-800 border rounded-lg p-4 mb-6 fade-in">${q.help.map(h => `<p class="text-sm text-indigo-200 mb-1">• ${h}</p>`).join('')}</div>` : ''}
+                                    <div class="space-y-3">
+                                        ${q.options.map(opt => `<button onclick="app.answer('${q.id}', ${opt.value})" class="w-full text-left p-4 border-2 border-gray-700 hover:border-indigo-500 hover:bg-gray-700 rounded-lg transition-all"><span class="text-gray-100">${opt.label}</span></button>`).join('')}
+                                    </div>
+                                    ${s.currentQ > 0 ? `<button onclick="app.setState({currentQ: ${s.currentQ - 1}, showHelp: null})" class="mt-6 text-gray-400 hover:text-gray-300 text-sm">← Back</button>` : ''}
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                } else if (s.stage === 'result') {
+                    const r = s.result;
+                    html = `
+                        <div class="min-h-screen bg-gray-900 p-4 sm:p-6">
+                            <div class="max-w-3xl mx-auto">
+                                <div class="flex justify-end mb-4">
+                                    <button onclick="app.setState({darkMode: !app.state.darkMode})" class="p-2 rounded-lg bg-gray-800 text-gray-100 hover:bg-gray-700">${dark ? '☀️' : '🌙'}</button>
+                                </div>
+                                ${s.showScoring ? `
+                                <div class="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50" onclick="app.setState({showScoring: false})">
+                                    <div class="bg-gray-800 rounded-xl shadow-2xl p-6 max-w-2xl max-h-[90vh] overflow-y-auto" onclick="event.stopPropagation()">
+                                        <div class="flex justify-between items-center mb-4">
+                                            <h3 class="text-xl font-bold text-gray-100">How You Were Scored</h3>
+                                            <button onclick="app.setState({showScoring: false})" class="text-gray-400 hover:text-gray-100">✕</button>
+                                        </div>
+                                        <div class="space-y-4">
+                                            <div>
+                                                <h4 class="font-semibold text-gray-100 mb-2">The Formula</h4>
+                                                <div class="bg-gray-700 rounded p-4 text-sm text-gray-300 font-mono">
+                                                    <p>Base = (Joy × 0.35) + (Cognitive × 0.25) + (Complexity × 0.20) + (Uniqueness × 0.20)</p>
+                                                    <p>Final = Base + Accuracy Modifier</p>
+                                                    <p>% = ((Final - 1) / 2.25) × 100</p>
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <h4 class="font-semibold text-gray-100 mb-2">Your Scores</h4>
+                                                <div class="space-y-2 text-gray-300 text-sm">
+                                                    <div class="flex justify-between"><span>Joy (35%):</span><span>${r.joyScore.toFixed(2)}/3</span></div>
+                                                    <div class="flex justify-between"><span>Cognitive (25%):</span><span>${r.cognitive}/3</span></div>
+                                                    <div class="flex justify-between"><span>Complexity (20%):</span><span>${r.complexity}/3</span></div>
+                                                    <div class="flex justify-between"><span>Uniqueness (20%):</span><span>${r.uniqueness}/3</span></div>
+                                                    <div class="flex justify-between pt-2 border-t border-gray-700"><span>Base:</span><span>${r.baseScore.toFixed(2)}</span></div>
+                                                    <div class="flex justify-between"><span>Accuracy:</span><span>+${(r.finalScore - r.baseScore).toFixed(2)}</span></div>
+                                                    <div class="flex justify-between font-bold pt-2 border-t border-gray-700 text-gray-100"><span>Final:</span><span>${r.finalScore.toFixed(2)} = ${r.percentage}%</span></div>
+                                                </div>
+                                            </div>
+                                            <div class="bg-indigo-900/30 border border-indigo-800 rounded p-4 text-sm text-indigo-200">
+                                                <strong>Bottom line:</strong> This scoring prioritizes meaning and engagement over pure efficiency. The goal isn't just to save time—it's to protect the work that makes you better at what you do.
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                ` : ''}
+                                <div class="bg-gray-800 rounded-xl shadow-lg p-6 sm:p-8 border-2 border-gray-700">
+                                    <h2 class="text-2xl sm:text-3xl font-bold text-gray-100 mb-6">⚠️ ${r.title}</h2>
+                                    <div class="bg-gray-700/50 rounded-lg p-6 mb-6">
+                                        <div class="mb-4">
+                                            <div class="flex items-center gap-2 mb-2">
+                                                <span class="text-sm font-medium text-gray-300">${r.zone}</span>
+                                                <button onclick="app.setState({showScoring: true})" class="text-gray-400 hover:text-gray-300">ℹ️</button>
+                                            </div>
+                                            <div class="mb-1"><div class="flex justify-between text-xs text-gray-400"><span>AUTOMATE</span><span>PROTECT</span></div></div>
+                                            <div class="w-full bg-gray-600 rounded-full h-4 relative overflow-hidden">
+                                                <div class="h-4 rounded-full transition-all duration-700" style="width: ${r.percentage}%; background-color: ${this.getColor(r.percentage)}"></div>
+                                                <div class="absolute top-1/2 -translate-y-1/2 w-4 h-4 bg-gray-200 rounded-full border-2 border-gray-700 shadow-lg" style="left: calc(${r.percentage}% - 8px)"></div>
+                                            </div>
+                                            <div class="text-center mt-2"><span class="text-sm font-semibold text-gray-300">${r.percentage}%</span></div>
+                                        </div>
+                                        <p class="text-gray-100 mb-4 leading-relaxed">${r.description}</p>
+                                        <div class="pt-4 border-t border-gray-700">
+                                            <p class="font-semibold text-gray-100 mb-2">Recommendation:</p>
+                                            <p class="text-gray-100">${r.recommendation}</p>
+                                        </div>
+                                    </div>
+                                    <div class="bg-gray-700/50 rounded-lg p-4 mb-6">
+                                        <p class="text-sm text-gray-300 mb-2"><strong>Your task:</strong></p>
+                                        <p class="text-gray-100 italic">"${s.prompt}"</p>
+                                    </div>
+                                    <button onclick="app.reset()" class="w-full bg-gray-700 hover:bg-gray-600 border-2 border-gray-600 text-gray-100 py-3 rounded-lg font-medium">🔄 Assess Another Task</button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                document.getElementById('app').innerHTML = html;
+            }
+
+            startAssessment() {
+                const prompt = document.getElementById('promptInput').value.trim();
+                if (!prompt) return;
+                this.setState({ stage: 'questions', prompt, currentQ: 0, answers: {}, showHelp: null });
+            }
+
+            answer(qId, value) {
+                const answers = { ...this.state.answers, [qId]: value };
+                if (this.state.currentQ < questions.length - 1) {
+                    this.setState({ answers, currentQ: this.state.currentQ + 1, showHelp: null });
+                } else {
+                    const result = this.categorize.call({ state: { answers } });
+                    this.setState({ answers, result, stage: 'result' });
+                }
+            }
+
+            reset() {
+                this.setState({ stage: 'intro', prompt: '', currentQ: 0, answers: {}, result: null, showHelp: null, showScoring: false });
+            }
+        }
+
+        const app = new App();
+    </script>
+</body>
+</html>
